@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Incidents | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Incident Queue</h1>
+    <p>Filter active and historical incidents by severity, service, and SLA status.</p>
+  </div>
+  {% if current_user.role in ['ADMIN', 'ENGINEER'] %}
+    <a href="{{ url_for('web.incident_new') }}" class="btn btn-primary">Report Incident</a>
+  {% endif %}
+</div>
+
+<section class="card">
+  <form method="get" class="filter-bar">
+    <div class="field">
+      <label for="status">Status</label>
+      <select id="status" name="status">
+        <option value="">All Statuses</option>
+        {% for s in ['OPEN', 'ACKNOWLEDGED', 'INVESTIGATING', 'MITIGATED', 'RESOLVED', 'CLOSED'] %}
+          <option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="severity">Severity</label>
+      <select id="severity" name="severity">
+        <option value="">All Severities</option>
+        {% for sev in severities %}
+          <option value="{{ sev }}" {% if filters.severity == sev %}selected{% endif %}>{{ sev }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="service_id">Service</label>
+      <select id="service_id" name="service_id">
+        <option value="">All Services</option>
+        {% for svc in services %}
+          <option value="{{ svc.id }}" {% if filters.service_id == svc.id %}selected{% endif %}>{{ svc.service_code }} - {{ svc.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="breached">SLA Filter</label>
+      <select id="breached" name="breached">
+        <option value="">All</option>
+        <option value="1" {% if filters.breached %}selected{% endif %}>SLA Breached Only</option>
+      </select>
+    </div>
+    <button type="submit" class="btn btn-secondary">Apply</button>
+    <a href="{{ url_for('web.incidents_list') }}" class="btn btn-secondary">Reset</a>
+  </form>
+
+  {% if incidents %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>Severity</th>
+          <th>Service</th>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Assignee</th>
+          <th>MTTR</th>
+          <th>SLA</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inc in incidents %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('web.incident_detail', incident_id=inc.id) }}">{{ inc.incident_key }}</a></td>
+          <td><span class="badge sev-{{ inc.severity }}">{{ inc.severity }}</span></td>
+          <td class="mono">{{ inc.service_code }}</td>
+          <td>{{ inc.title }}</td>
+          <td><span class="badge badge-slate">{{ inc.status }}</span></td>
+          <td>{{ inc.assignee_name or 'Unassigned' }}</td>
+          <td class="mono">{{ inc.mttr_minutes ~ 'm' if inc.mttr_minutes is not none else '—' }}</td>
+          <td>
+            {% if inc.live_resolve_breached %}
+              <span class="badge badge-err">Breached</span>
+            {% else %}
+              <span class="badge badge-ok">Within SLA</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">No incidents match the selected filters.</p>
+  {% endif %}
+</section>
+{% endblock %}

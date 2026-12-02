@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% block title %}{{ incident.incident_key }} | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>{{ incident.incident_key }} — {{ incident.title }}</h1>
+    <p>{{ incident.service_code }} ({{ incident.service_name }}) · Reported by {{ incident.reporter_name }}</p>
+  </div>
+  <div class="inline-actions">
+    <span class="badge sev-{{ incident.severity }}">{{ incident.severity }} {{ incident.severity_label }}</span>
+    <span class="badge badge-info">{{ incident.status }}</span>
+  </div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Summary &amp; SLA Tracking</h2>
+    <p style="margin-bottom: 16px;">{{ incident.description }}</p>
+    <dl class="meta-list">
+      <dt>Assignee</dt><dd>{{ incident.assignee_name or 'Unassigned' }}</dd>
+      <dt>Opened (UTC)</dt><dd class="mono">{{ incident.created_at }}</dd>
+      <dt>Ack Due (UTC)</dt>
+      <dd class="mono">
+        {{ incident.ack_due_at }}
+        {% if incident.live_ack_breached %}<span class="badge badge-err">Breached</span>{% else %}<span class="badge badge-ok">OK</span>{% endif %}
+      </dd>
+      <dt>Acknowledged</dt><dd class="mono">{{ incident.acknowledged_at or '—' }}</dd>
+      <dt>Resolve Due (UTC)</dt>
+      <dd class="mono">
+        {{ incident.resolve_due_at }}
+        {% if incident.live_resolve_breached %}<span class="badge badge-err">Breached</span>{% else %}<span class="badge badge-ok">OK</span>{% endif %}
+      </dd>
+      <dt>Resolved (UTC)</dt><dd class="mono">{{ incident.resolved_at or '—' }}</dd>
+      <dt>MTTR</dt><dd class="mono">{{ incident.mttr_minutes ~ ' minutes' if incident.mttr_minutes is not none else '—' }}</dd>
+      <dt>RCA Requirement</dt>
+      <dd>
+        {% if incident.requires_rca %}
+          {% if incident.rca %}<span class="badge badge-ok">RCA Submitted</span>{% else %}<span class="badge badge-warn">Required Before Close</span>{% endif %}
+        {% else %}
+          <span class="badge badge-slate">Optional</span>
+        {% endif %}
+      </dd>
+    </dl>
+  </section>
+
+  {% if current_user.role in ['ADMIN', 'ENGINEER'] %}
+  <section class="card">
+    <h2 class="card-title">Lifecycle State Transition</h2>
+    {% if incident.allowed_next_statuses %}
+    <form method="post" action="{{ url_for('web.incident_transition', incident_id=incident.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-grid">
+        <div class="field">
+          <label for="new_status">Next State</label>
+          <select id="new_status" name="new_status" required>
+            {% for st in incident.allowed_next_statuses %}
+              <option value="{{ st }}">{{ st }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="assigned_to_user_id">Assignee</label>
+          <select id="assigned_to_user_id" name="assigned_to_user_id">
+            <option value="">Keep current</option>
+            {% for eng in engineers %}
+              <option value="{{ eng.id }}" {% if incident.assigned_to_user_id == eng.id %}selected{% endif %}>{{ eng.full_name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="note">Transition Note</label>
+        <textarea id="note" name="note" required placeholder="Document diagnostic findings, mitigation applied, or verification results."></textarea>
+      </div>
+      <button type="submit" class="btn btn-primary">Update Status</button>
+    </form>
+    {% else %}
+      <p class="empty-state">This incident is closed and archived.</p>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Chronological Timeline</h2>
+    <ul class="timeline">
+      {% for upd in incident.updates %}
+      <li>
+        <div class="timeline-head">
+          <span><strong>{{ upd.author_name }}</strong> ({{ upd.author_role }})</span>
+          <span class="mono">{{ upd.created_at }}</span>
+        </div>
+        <div style="margin-bottom: 4px;">
+          {% if upd.previous_status %}
+            <span class="badge badge-slate">{{ upd.previous_status }} → {{ upd.new_status }}</span>
+          {% else %}
+            <span class="badge badge-info">{{ upd.new_status }}</span>
+          {% endif %}
+        </div>
+        <p style="font-size: 0.92rem;">{{ upd.note }}</p>
+      </li>
+      {% endfor %}
+    </ul>
+
+    {% if current_user.role in ['ADMIN', 'ENGINEER'] and incident.status != 'CLOSED' %}
+    <form method="post" action="{{ url_for('web.incident_add_update', incident_id=incident.id) }}" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border);">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="field">
+        <label for="worklog_note">Add Investigation Note</label>
+        <textarea id="worklog_note" name="note" required placeholder="Log command outputs, metric anomalies, or handoff notes."></textarea>
+      </div>
+      <button type="submit" class="btn btn-secondary">Post Update</button>
+    </form>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Root Cause Analysis (RCA)</h2>
+    {% if incident.rca and current_user.role == 'VIEWER' %}
+      <dl class="meta-list">
+        <dt>Category</dt><dd><span class="badge badge-info">{{ incident.rca.root_cause_category }}</span></dd>
+        <dt>Root Cause</dt><dd>{{ incident.rca.root_cause_summary }}</dd>
+        <dt>Mitigation</dt><dd>{{ incident.rca.mitigation_steps }}</dd>
+        <dt>Preventive Actions</dt><dd>{{ incident.rca.preventive_actions }}</dd>
+        <dt>Submitted By</dt><dd>{{ incident.rca.submitter_name }} ({{ incident.rca.submitted_at }})</dd>
+      </dl>
+    {% elif current_user.role in ['ADMIN', 'ENGINEER'] %}
+      <form method="post" action="{{ url_for('web.incident_save_rca', incident_id=incident.id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="field">
+          <label for="root_cause_category">Root Cause Category</label>
+          <select id="root_cause_category" name="root_cause_category" required>
+            {% for cat in rca_categories %}
+              <option value="{{ cat }}" {% if incident.rca and incident.rca.root_cause_category == cat %}selected{% endif %}>{{ cat }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="root_cause_summary">Technical Root Cause</label>
+          <textarea id="root_cause_summary" name="root_cause_summary" required placeholder="Exact underlying failure trigger.">{{ incident.rca.root_cause_summary if incident.rca else '' }}</textarea>
+        </div>
+        <div class="field">
+          <label for="mitigation_steps">Immediate Mitigation</label>
+          <textarea id="mitigation_steps" name="mitigation_steps" required placeholder="Steps that restored normal operation.">{{ incident.rca.mitigation_steps if incident.rca else '' }}</textarea>
+        </div>
+        <div class="field">
+          <label for="preventive_actions">Preventive Actions</label>
+          <textarea id="preventive_actions" name="preventive_actions" required placeholder="Permanent engineering changes to stop recurrence.">{{ incident.rca.preventive_actions if incident.rca else '' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-primary">Save RCA</button>
+      </form>
+    {% else %}
+      <p class="empty-state">No Root Cause Analysis submitted yet.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

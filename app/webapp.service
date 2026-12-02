@@ -1,0 +1,24 @@
+[Unit]
+Description=CloudOps Incident & SLA Management Platform (Gunicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=webapp
+Group=webapp
+WorkingDirectory=/opt/webapp
+EnvironmentFile=-/etc/webapp.env
+ExecStart=/opt/webapp/venv/bin/gunicorn --workers 2 --threads 2 --bind 127.0.0.1:5000 --timeout 30 --access-logfile - --error-logfile - app.wsgi:app
+Restart=always
+RestartSec=3
+
+# Systemd sandboxing & privilege minimization
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/opt/webapp
+
+[Install]
+WantedBy=multi-user.target

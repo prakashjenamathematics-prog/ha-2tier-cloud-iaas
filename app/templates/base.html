@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>{% block title %}CloudOps SLA Platform{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  {% if current_user %}
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="{{ url_for('web.dashboard') }}" class="brand">
+        <span class="brand-mark">CO</span>
+        <span>CloudOps SLA</span>
+      </a>
+      <nav class="nav-links">
+        <a href="{{ url_for('web.dashboard') }}" class="{% if request.endpoint == 'web.dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="{{ url_for('web.incidents_list') }}" class="{% if request.endpoint and 'incident' in request.endpoint %}active{% endif %}">Incidents</a>
+        <a href="{{ url_for('web.services_page') }}" class="{% if request.endpoint == 'web.services_page' %}active{% endif %}">Services</a>
+        <a href="{{ url_for('web.reports_page') }}" class="{% if request.endpoint == 'web.reports_page' %}active{% endif %}">SLA &amp; Reports</a>
+        {% if current_user.role == 'ADMIN' %}
+        <a href="{{ url_for('auth.users_page') }}" class="{% if request.endpoint == 'auth.users_page' %}active{% endif %}">Users</a>
+        <a href="{{ url_for('web.audit_page') }}" class="{% if request.endpoint == 'web.audit_page' %}active{% endif %}">Audit Log</a>
+        {% endif %}
+        <a href="{{ url_for('health.system_health_page') }}" class="{% if request.endpoint == 'health.system_health_page' %}active{% endif %}">Node Health</a>
+      </nav>
+      <div class="nav-user">
+        <span>{{ current_user.full_name }}</span>
+        <span class="badge role-{{ current_user.role }}">{{ current_user.role }}</span>
+        <form method="post" action="{{ url_for('auth.logout_page') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <button type="submit" class="btn btn-ghost-dark">Sign Out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+  {% endif %}
+
+  <main class="{% if current_user %}container{% endif %}">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, msg in messages %}
+          <div class="alert alert-{{ 'success' if category == 'success' else 'error' }}">{{ msg }}</div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

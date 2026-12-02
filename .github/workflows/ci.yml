@@ -1,0 +1,80 @@
+name: CloudOps Platform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python-tests:
+    name: Python Unit & Integration Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install application dependencies
+        run: pip install -r app/requirements.txt
+
+      - name: Run integration test suite (7-table schema, RBAC, SLA, RCA gate, KPIs, CSV)
+        run: python -m unittest discover -s tests -v
+
+  shell-validation:
+    name: Bash Syntax & ShellCheck
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Check Bash syntax (bash -n)
+        run: |
+          bash -n scripts/verify_health.sh
+          bash -n scripts/load_and_failover_test.sh
+          bash -n terraform/user_data.sh
+
+      - name: Run ShellCheck on operational scripts
+        run: |
+          shellcheck -S warning scripts/verify_health.sh scripts/load_and_failover_test.sh
+
+  terraform-validate:
+    name: Terraform Format & Validate
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+
+      - name: Check HCL formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize Terraform (backend disabled)
+        run: terraform init -backend=false
+
+      - name: Validate Terraform configuration
+        run: terraform validate
+
+  docker-build:
+    name: Container Image Build Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build production web container image
+        run: docker build -t cloudops-sla-platform:ci .

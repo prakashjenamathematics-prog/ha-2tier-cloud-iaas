@@ -1,0 +1,86 @@
+# ==============================================================================
+# Containerized 2-Tier Deployment (Nginx -> CloudOps Platform -> Isolated MySQL 8.0)
+# Mirrors the AWS VPC Public/Private App/Private DB network separation.
+# Usage:
+#   cp .env.example .env
+#   docker compose up --build -d
+# ==============================================================================
+
+services:
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: cloudops-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./deploy/nginx.docker.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      web:
+        condition: service_healthy
+    networks:
+      - public_net
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: cloudops-web
+    environment:
+      APP_ENV: ${APP_ENV:-production}
+      APP_AZ: ${APP_AZ:-local-az-1a}
+      APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env}
+      DB_ENGINE: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_NAME: ${MYSQL_DATABASE:-webappdb}
+      DB_USER: ${MYSQL_USER:-appadmin}
+      DB_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      INITIAL_ADMIN_EMAIL: ${INITIAL_ADMIN_EMAIL:-admin@cloudops.internal}
+      INITIAL_ADMIN_PASSWORD: ${INITIAL_ADMIN_PASSWORD:?Set INITIAL_ADMIN_PASSWORD in .env}
+      INITIAL_ADMIN_NAME: ${INITIAL_ADMIN_NAME:-CloudOps Administrator}
+      AUTO_INIT_DB: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5000/ready"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 15s
+    networks:
+      - public_net
+      - private_db_net
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.0
+    container_name: cloudops-mysql
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-webappdb}
+      MYSQL_USER: ${MYSQL_USER:-appadmin}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in .env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
+    # No host port published: mirrors isolated AWS Private DB Subnets
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    volumes:
+      - cloudops_mysql_data:/var/lib/mysql
+    networks:
+      - private_db_net
+    restart: unless-stopped
+
+networks:
+  public_net:
+    driver: bridge
+  private_db_net:
+    driver: bridge
+    internal: true
+
+volumes:
+  cloudops_mysql_data:

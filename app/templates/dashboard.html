@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Operations Dashboard | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Operations Dashboard</h1>
+    <p>{{ kpis.window_days }}-day incident metrics served from {{ instance.availability_zone }} ({{ instance.private_ip }}).</p>
+  </div>
+  {% if current_user.role in ['ADMIN', 'ENGINEER'] %}
+    <a href="{{ url_for('web.incident_new') }}" class="btn btn-primary">Report Incident</a>
+  {% endif %}
+</div>
+
+<div class="kpi-grid">
+  <div class="card">
+    <div class="kpi-label">Active Incidents</div>
+    <div class="kpi-value">{{ kpis.active_incidents }}</div>
+    <div class="kpi-sub">{{ kpis.active_critical_high }} Critical/High (P1–P2)</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">30-Day MTTA</div>
+    <div class="kpi-value">{{ kpis.mtta_minutes ~ ' min' if kpis.mtta_minutes is not none else '—' }}</div>
+    <div class="kpi-sub">Ack SLA: {{ kpis.ack_sla_compliance_pct }}%</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">30-Day MTTR</div>
+    <div class="kpi-value">{{ kpis.mttr_minutes ~ ' min' if kpis.mttr_minutes is not none else '—' }}</div>
+    <div class="kpi-sub">{{ kpis.total_incidents }} total logged</div>
+  </div>
+  <div class="card">
+    <div class="kpi-label">Resolve SLA Compliance</div>
+    <div class="kpi-value">{{ kpis.resolve_sla_compliance_pct }}%</div>
+    <div class="kpi-sub">RCA Completion: {{ kpis.rca_completion_pct }}%</div>
+  </div>
+</div>
+
+<section class="card">
+  <div class="card-title">
+    <span>SLA At-Risk Active Queue</span>
+    <a href="{{ url_for('web.incidents_list') }}" class="btn btn-secondary btn-sm">View All</a>
+  </div>
+  {% if open_queue %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Key</th>
+          <th>Severity</th>
+          <th>Service</th>
+          <th>Title</th>
+          <th>Status</th>
+          <th>Resolve Due (UTC)</th>
+          <th>SLA State</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for inc in open_queue %}
+        <tr>
+          <td class="mono"><a href="{{ url_for('web.incident_detail', incident_id=inc.id) }}">{{ inc.incident_key }}</a></td>
+          <td><span class="badge sev-{{ inc.severity }}">{{ inc.severity }}</span></td>
+          <td><span class="mono">{{ inc.service_code }}</span></td>
+          <td>{{ inc.title }}</td>
+          <td><span class="badge badge-slate">{{ inc.status }}</span></td>
+          <td class="mono">{{ inc.resolve_due_at }}</td>
+          <td>
+            {% if inc.live_resolve_breached %}
+              <span class="badge badge-err">Breached</span>
+            {% elif inc.resolve_at_risk %}
+              <span class="badge badge-warn">{{ inc.resolve_minutes_remaining }}m left</span>
+            {% else %}
+              <span class="badge badge-ok">{{ inc.resolve_minutes_remaining }}m left</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">No active incidents in queue.</p>
+  {% endif %}
+</section>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Incidents by Severity ({{ kpis.window_days }}d)</h2>
+    <div class="bar-list">
+      {% for row in sev_stats %}
+      <div>
+        <div class="bar-item-head">
+          <span><span class="badge sev-{{ row.severity }}">{{ row.severity }}</span> {{ row.label }}</span>
+          <span class="mono">{{ row.total_count }} ({{ row.share_pct }}%){% if row.breached_count %} · {{ row.breached_count }} breached{% endif %}</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill sev-{{ row.severity }}" style="width: {{ row.share_pct }}%;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Root Cause Distribution ({{ kpis.window_days }}d)</h2>
+    {% if rca_stats %}
+    <div class="bar-list">
+      {% for row in rca_stats %}
+      <div>
+        <div class="bar-item-head">
+          <span class="mono">{{ row.root_cause_category }}</span>
+          <span class="mono">{{ row.rca_count }} ({{ row.share_pct }}%)</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" style="width: {{ row.share_pct }}%;"></div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+      <p class="empty-state">No Root Cause Analysis reports logged in this period.</p>
+    {% endif %}
+  </section>
+</div>
+
+<section class="card">
+  <div class="card-title">
+    <span>Service Reliability Scorecard ({{ kpis.window_days }} Days)</span>
+    <a href="{{ url_for('web.reports_export', days=kpis.window_days) }}" class="btn btn-secondary btn-sm">Export CSV</a>
+  </div>
+  {% if scorecard %}
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Service</th>
+          <th>Tier</th>
+          <th>Incidents</th>
+          <th>Downtime</th>
+          <th>Avg MTTR</th>
+          <th>Achieved Uptime</th>
+          <th>SLA Breaches</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for svc in scorecard %}
+        <tr>
+          <td><strong>{{ svc.service_name }}</strong> <span class="mono" style="color: var(--muted);">({{ svc.service_code }})</span></td>
+          <td><span class="badge badge-slate">{{ svc.criticality_tier }}</span></td>
+          <td>{{ svc.incident_count }}</td>
+          <td class="mono">{{ svc.total_downtime_minutes }}m</td>
+          <td class="mono">{{ svc.avg_mttr_minutes ~ 'm' if svc.avg_mttr_minutes is not none else '—' }}</td>
+          <td>
+            <span class="badge {{ 'badge-ok' if svc.meets_uptime_target else 'badge-err' }}">
+              {{ '%.2f'|format(svc.achieved_uptime_pct) }}% / {{ '%.2f'|format(svc.uptime_target_pct) }}%
+            </span>
+          </td>
+          <td>{{ svc.sla_breaches }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+    <p class="empty-state">No services registered yet. Register a service under Services.</p>
+  {% endif %}
+</section>
+{% endblock %}

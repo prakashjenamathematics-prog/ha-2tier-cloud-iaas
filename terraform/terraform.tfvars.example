@@ -1,0 +1,28 @@
+# Copy to terraform.tfvars (gitignored) and supply sensitive secrets via TF_VAR_* env vars.
+# NEVER commit real passwords, secret keys, or AWS credentials to Git.
+
+project_name             = "ha-2tier-cloud-iaas"
+environment              = "prod"
+aws_region               = "ap-south-1"
+availability_zones       = ["ap-south-1a", "ap-south-1b"]
+enable_nat_gateway       = true
+allowed_alb_ingress_cidr = "0.0.0.0/0"
+
+instance_type        = "t3.micro"
+asg_min_size         = 2
+asg_desired_capacity = 2
+asg_max_size         = 3
+
+initial_admin_email = "admin@cloudops.internal"
+
+db_instance_class      = "db.t3.micro"
+db_name                = "webappdb"
+db_username            = "appadmin"
+db_multi_az            = false
+db_skip_final_snapshot = true
+db_deletion_protection = false
+
+# Supply sensitive variables via environment variables instead of committing them:
+#   export TF_VAR_db_password="ReplaceWithStrongDbPassword123!"
+#   export TF_VAR_app_secret_key="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+#   export TF_VAR_initial_admin_password="ReplaceWithStrongAdminPass123!"

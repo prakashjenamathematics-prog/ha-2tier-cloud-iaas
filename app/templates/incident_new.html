@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Report Incident | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Report Production Incident</h1>
+    <p>SLA response and resolution timers start automatically on submission.</p>
+  </div>
+  <a href="{{ url_for('web.incidents_list') }}" class="btn btn-secondary">Back to Queue</a>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Incident Details</h2>
+    {% if not services %}
+      <div class="alert alert-warn">No active services are registered. Ask an Admin to register a service first.</div>
+    {% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <div class="form-grid">
+        <div class="field">
+          <label for="service_id">Impacted Service</label>
+          <select id="service_id" name="service_id" required>
+            <option value="">Select service...</option>
+            {% for svc in services %}
+              <option value="{{ svc.id }}">{{ svc.service_code }} — {{ svc.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="severity">Severity</label>
+          <select id="severity" name="severity" required>
+            {% for p in policies %}
+              <option value="{{ p.severity }}">{{ p.severity }} — {{ p.label }} (Ack {{ p.ack_target_minutes }}m / Resolve {{ p.resolve_target_minutes }}m)</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="assigned_to_user_id">Assign On-Call Engineer (Optional)</label>
+        <select id="assigned_to_user_id" name="assigned_to_user_id">
+          <option value="">Leave unassigned</option>
+          {% for eng in engineers %}
+            <option value="{{ eng.id }}">{{ eng.full_name }} ({{ eng.role }})</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="title">Incident Title</label>
+        <input id="title" name="title" type="text" maxlength="200" required placeholder="e.g., High 502 error rate on Checkout API" />
+      </div>
+
+      <div class="field">
+        <label for="description">Technical Symptoms &amp; Blast Radius</label>
+        <textarea id="description" name="description" required placeholder="Describe failing endpoints, error logs, affected AZs, and customer impact."></textarea>
+      </div>
+
+      <button type="submit" class="btn btn-primary" {% if not services %}disabled{% endif %}>Create Incident</button>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Active SLA Targets</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Severity</th>
+            <th>Ack Target</th>
+            <th>Resolve Target</th>
+            <th>Mandatory RCA</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for p in policies %}
+          <tr>
+            <td><span class="badge sev-{{ p.severity }}">{{ p.severity }}</span> {{ p.label }}</td>
+            <td class="mono">{{ p.ack_target_minutes }}m</td>
+            <td class="mono">{{ p.resolve_target_minutes }}m</td>
+            <td>{{ 'Required' if p.requires_rca else 'Optional' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

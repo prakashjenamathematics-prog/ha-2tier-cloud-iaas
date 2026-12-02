@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}SLA Policies &amp; Reports | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>SLA Policies &amp; Compliance Reports</h1>
+    <p>Contractual response/resolution targets and auditable SLA exports.</p>
+  </div>
+  <div class="inline-actions">
+    <a href="{{ url_for('web.reports_export', days=days) }}" class="btn btn-primary">Export CSV ({{ days }}d)</a>
+  </div>
+</div>
+
+<section class="card">
+  <h2 class="card-title">SLA Policy Matrix</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Severity</th>
+          <th>Ack Target (min)</th>
+          <th>Resolve Target (min)</th>
+          <th>Mandatory RCA</th>
+          {% if current_user.role == 'ADMIN' %}<th>Action</th>{% endif %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for p in policies %}
+        <tr>
+          {% if current_user.role == 'ADMIN' %}
+          <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+            <input type="hidden" name="severity" value="{{ p.severity }}" />
+            <td><span class="badge sev-{{ p.severity }}">{{ p.severity }}</span> {{ p.label }}</td>
+            <td><input name="ack_target_minutes" type="number" min="1" value="{{ p.ack_target_minutes }}" style="width: 100px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;" /></td>
+            <td><input name="resolve_target_minutes" type="number" min="1" value="{{ p.resolve_target_minutes }}" style="width: 110px; padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;" /></td>
+            <td>
+              <select name="requires_rca" style="padding: 6px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                <option value="1" {% if p.requires_rca %}selected{% endif %}>Required</option>
+                <option value="0" {% if not p.requires_rca %}selected{% endif %}>Optional</option>
+              </select>
+            </td>
+            <td><button type="submit" class="btn btn-secondary btn-sm">Save</button></td>
+          </form>
+          {% else %}
+            <td><span class="badge sev-{{ p.severity }}">{{ p.severity }}</span> {{ p.label }}</td>
+            <td class="mono">{{ p.ack_target_minutes }}m</td>
+            <td class="mono">{{ p.resolve_target_minutes }}m</td>
+            <td>{{ 'Required' if p.requires_rca else 'Optional' }}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-title">
+    <span>Executive Compliance Summary ({{ days }} Days)</span>
+    <form method="get" class="inline-actions">
+      <select name="days" style="min-height: 34px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 6px;">
+        {% for d in [7, 30, 90, 365] %}
+          <option value="{{ d }}" {% if days == d %}selected{% endif %}>Last {{ d }} Days</option>
+        {% endfor %}
+      </select>
+      <button type="submit" class="btn btn-secondary btn-sm">Update</button>
+    </form>
+  </div>
+  <div class="kpi-grid" style="margin-bottom: 0;">
+    <div>
+      <div class="kpi-label">Total Incidents</div>
+      <div class="kpi-value">{{ kpis.total_incidents }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Mean Ack (MTTA)</div>
+      <div class="kpi-value">{{ kpis.mtta_minutes ~ 'm' if kpis.mtta_minutes is not none else '—' }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Mean Resolve (MTTR)</div>
+      <div class="kpi-value">{{ kpis.mttr_minutes ~ 'm' if kpis.mttr_minutes is not none else '—' }}</div>
+    </div>
+    <div>
+      <div class="kpi-label">Resolve SLA Met</div>
+      <div class="kpi-value">{{ kpis.resolve_sla_compliance_pct }}%</div>
+    </div>
+  </div>
+</section>
+{% endblock %}

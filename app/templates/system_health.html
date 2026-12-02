@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Node Health | CloudOps SLA{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Infrastructure Node Health</h1>
+    <p>Live Multi-AZ web node metadata (IMDSv2) and private MySQL database reachability.</p>
+  </div>
+  <div class="inline-actions">
+    <a href="/health" class="btn btn-secondary btn-sm">Liveness JSON</a>
+    <a href="/ready" class="btn btn-secondary btn-sm">Readiness JSON</a>
+  </div>
+</div>
+
+<div class="two-col">
+  <section class="card">
+    <h2 class="card-title">Web Tier Instance</h2>
+    <dl class="meta-list">
+      <dt>Hostname</dt><dd class="mono">{{ payload.instance.hostname }}</dd>
+      <dt>Instance ID</dt><dd class="mono">{{ payload.instance.instance_id }}</dd>
+      <dt>Availability Zone</dt><dd class="mono">{{ payload.instance.availability_zone }}</dd>
+      <dt>Private IP</dt><dd class="mono">{{ payload.instance.private_ip }}</dd>
+      <dt>Environment</dt><dd class="mono">{{ payload.instance.environment }}</dd>
+      <dt>Metadata Source</dt><dd class="mono">{{ payload.instance.metadata_source }}</dd>
+    </dl>
+  </section>
+
+  <section class="card">
+    <h2 class="card-title">Database Tier</h2>
+    <dl class="meta-list">
+      <dt>Status</dt>
+      <dd>
+        {% if payload.database.reachable and payload.database.schema_ready %}
+          <span class="badge badge-ok">Connected &amp; Schema Ready</span>
+        {% elif payload.database.reachable %}
+          <span class="badge badge-warn">Connected (Schema Incomplete)</span>
+        {% else %}
+          <span class="badge badge-err">Unreachable</span>
+        {% endif %}
+      </dd>
+      <dt>Engine</dt><dd class="mono">{{ payload.database.engine }}</dd>
+      <dt>Endpoint</dt><dd class="mono">{{ payload.database.host or '—' }}{% if payload.database.port %}:{{ payload.database.port }}{% endif %}</dd>
+      <dt>Version</dt><dd class="mono">{{ payload.database.version or '—' }}</dd>
+      <dt>Schema Tables</dt><dd class="mono">{{ payload.database.tables_found }} / 7</dd>
+      <dt>Query Latency</dt><dd class="mono">{{ payload.database.latency_ms ~ ' ms' if payload.database.latency_ms is not none else '—' }}</dd>
+      {% if payload.database.error %}
+        <dt>Diagnostic</dt><dd class="mono">{{ payload.database.error }}</dd>
+      {% endif %}
+    </dl>
+  </section>
+</div>
+{% endblock %}
